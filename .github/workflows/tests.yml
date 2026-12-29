@@ -1,0 +1,37 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Native builds need Clang 16+ and lld; without them `blood test` refuses to emit.
+      - name: Install clang and lld
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld
+
+      - name: Install the Blood compiler
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          "$HOME/.blood/bin/blood" --version
+          "$HOME/.blood/bin/blood" status || true
+
+      # The suite prints SKIP and exits 0 when hermes_sdk is missing, so provide it.
+      - name: Provide hermes_sdk
+        run: |
+          python3 -m pip install --quiet pydantic
+          git clone --depth 1 https://github.com/NousResearch/hermes-agent "$HOME/.hermes/hermes-agent"
+
+      - name: Check that hermes_sdk imports (the suite skips silently otherwise)
+        run: |
+          python3 -c "import pathlib, sys; sys.path.insert(0, str(pathlib.Path.home() / '.hermes' / 'hermes-agent')); import hermes_sdk; print('hermes_sdk', hermes_sdk.__file__)"
+
+      - name: Run the test suite
+        run: python3 tests/test_blood.py

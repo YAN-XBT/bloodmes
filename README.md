@@ -53,7 +53,7 @@ Works without the model (even when tools are hidden):
 
 Everything after the verb goes to `blood` verbatim (quote paths with spaces). It runs in the
 nearest `package.blood`/`workspace.blood` project at or above the working directory, otherwise the
-working directory; timeout is `timeout_seconds` capped at 300 s here.
+working directory; timeout is `timeout_seconds`, clamped to 1800 s like the tools.
 
 ## Retry limit on `blood_test`
 

@@ -1829,8 +1829,8 @@ _SLASH_HELP = """BLOODMES — Blood compiler slash command
 
 Everything after the verb is passed to `blood` verbatim (quote paths with spaces).
 Runs in the nearest package.blood/workspace.blood project at or above the working directory,
-or the working directory itself when there is none; timeout is the plugin's timeout_seconds
-(capped at 300s here). The same work is available to the model through the blood_* tools."""
+or the working directory itself when there is none; timeout is the plugin's timeout_seconds,
+clamped to 1800 s like the tools. The same work is available to the model through the blood_* tools."""
 
 
 @plugin.command("blood", "Drive the Blood compiler: /blood status | test | check | build | run | ...",
@@ -1872,11 +1872,10 @@ def blood_slash(ctx: CommandContext, raw_args: str) -> str:
     if verb in ("update-check", "update_check"):
         verb, rest = "update", ["--check"] + rest
     cwd, _ = _resolve_cwd({}, require_project=False)
-    try:
-        timeout = int(_setting(ctx, "timeout_seconds", DEFAULT_TIMEOUT) or DEFAULT_TIMEOUT)
-    except (TypeError, ValueError):
-        timeout = DEFAULT_TIMEOUT
-    timeout = max(5, min(timeout, 300))
+    # Same timeout rule as the tools: timeout_seconds, clamped to MAX_TIMEOUT. A hard 300 s cap
+    # here killed `/blood build --release` and `/blood bench` on real projects while the setting
+    # allowed 1800 s.
+    timeout = _timeout({}, ctx)
     rawrun = run_blood(blood, [verb] + rest, cwd, timeout)
     if not rawrun.get("ok", False):
         return f"{rawrun.get('error')}: {rawrun.get('message')}"

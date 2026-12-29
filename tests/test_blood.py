@@ -677,6 +677,31 @@ def test_slash_command():
         shutil.rmtree(base, ignore_errors=True)
 
 
+def test_slash_timeout_uses_the_tools_rule():
+    """`/blood <verb>` honours timeout_seconds and the 1800 s clamp, like the blood_* tools."""
+    if blood.find_blood() is None:
+        print("  (skip) no local blood install")
+        return
+    real = blood.run_blood
+    seen: list[int] = []
+
+    def fake(binary, args, cwd, timeout):
+        seen.append(timeout)
+        return {"ok": True, "exit_code": 0, "stdout": "", "stderr": "", "timeout": False}
+
+    blood.run_blood = fake
+    try:
+        with _host({"timeout_seconds": 1200}) as host:
+            host.run_command("blood", "check")
+        with _host({"timeout_seconds": 99999}) as host:
+            host.run_command("blood", "check")
+        with _host() as host:
+            host.run_command("blood", "check")
+    finally:
+        blood.run_blood = real
+    assert seen == [1200, 1800, 300], f"got {seen}, expected [1200, 1800, 300]"
+
+
 def test_retry_limit_reached():
     """Three consecutive failures block further runs; the message names the test, error and count."""
     if blood.find_blood() is None:
