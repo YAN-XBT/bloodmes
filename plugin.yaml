@@ -1,14 +1,15 @@
 name: bloodmes
 label: BLOODMES
 kind: standalone
-version: 0.8.0
+version: 0.9.0
 author: YAN-XBT
 homepage: https://github.com/YAN-XBT/bloodmes
 description: >
   BLOODMES — drive the Blood language compiler (blood-lang.org) from Hermes: create projects, run
   `blood test` (parsed pass/fail counts), `blood check` / `blood lint`, `blood build`, `blood run`,
   read signatures, code maps and offline guides (`blood show` / `blood map` / `blood guide`),
-  manage dependencies (`blood pkg`), benchmark (`blood bench`), profile (`blood profile`), rewrite
+  bind a checkout to the compiler store (`blood load`), manage dependencies (`blood pkg`, with
+  offline catalog `search`), benchmark (`blood bench`), profile (`blood profile`), rewrite
   for upgrades (`blood rewrite`), prune the compiler cache (`blood cache`), check for a newer
   compiler (`blood update --check`) and list or pin compiler versions (`blood toolchain`). Test
   accepts fuzz / seeds / replay / trace / fail-fast / slowest / show-output / tags / trials /

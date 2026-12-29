@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.9.0
+
+Contributions merged from Schrotti77 (PRs #1, #2, #3 — developed on Linux x86-64 with Blood
+0.0.26 and Hermes v1.1.2; verified here on Windows 11 with Blood 0.0.25):
+
+- **`/blood` honours `timeout_seconds` up to 1800 s** (PR #2): the slash command clamped to 300 s
+  while the tools use `_timeout()` / `MAX_TIMEOUT` (1800). `/blood build --release` and
+  `/blood bench` are no longer killed at five minutes. New test
+  `test_slash_timeout_uses_the_tools_rule`.
+- **CI** (PR #2): `.github/workflows/tests.yml` runs the suite on push to `main` and on pull
+  requests (clang+lld, Blood via install.sh, pydantic, shallow hermes-agent checkout); a guard
+  step asserts `hermes_sdk` imports so the suite's silent SKIP cannot look green. Hardened here
+  with `permissions: contents: read`, job `timeout-minutes: 30` and `actions/checkout` pinned to
+  a commit SHA.
+- **New tool `blood_load`** (PR #3): `blood load [--stage-only] .` — bind a package/workspace
+  checkout to the compiler store. Tool count 14 → 15 (manifest, README, module docs, tests).
+- **`blood_pkg` action `search`** (PR #3): `blood pkg search [QUERY...]` — offline catalog,
+  no project needed, query words passed as separate argv entries.
+- **`blood_status` honours `$BLOOD_CC`** (PR #3): new `_clang_path()` checks `BLOOD_CC` before
+  PATH / usual dirs.
+- **Retry counters pruned** (PR #3): `save_attempts()` drops counters whose project directory is
+  gone and whose record is older than `STALE_ATTEMPT_DAYS` (30) — an unmounted drive cannot
+  silently reset a refusal counter. Unlocked read-modify-write documented.
+- **Version-agnostic `/blood status` test** (PR #1): compares against `blood --version` instead
+  of the literal `blood 0.0.25`, so the suite passes on any Blood release.
+- **Bundled skill refreshed to Blood v0.0.26** (PR #1): `skills/blood/` matches upstream
+  `anomalyco/blood` at v0.0.26 (commit `5e39bf1`), including the new `references/packages.md`;
+  the BLOODMES retry-limit note stays. `.version` → 0.0.26.
+- Tests 23/23 (Windows 11 + Blood 0.0.25 run by the maintainer; Linux x86-64 + Blood 0.0.26 was
+the contributors' rig).
+
 ## 0.8.0
 
 - `blood_test` retry limit (`max_attempts`, default 3; optional, 1-100): consecutive failed runs are

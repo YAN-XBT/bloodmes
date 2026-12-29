@@ -146,7 +146,8 @@ Tested on Windows 11 x86-64 with Blood `0.0.25` and Hermes `v1.1.2`, and on Linu
 (Ubuntu 24.04, clang 18.1.3) with Blood `0.0.26` and Hermes `v1.1.2`:
 
 - `python tests/test_blood.py` (with Hermes Agent's Python, or `PYTHONPATH` pointing at the
-  Hermes checkout) — **19/19**. Uses the SDK's `TestHost` + `FakeServices` and the real `blood`
+  Hermes checkout) — **23/23**. Uses
+  the SDK's `TestHost` + `FakeServices` and the real `blood`
   CLI against a throwaway project: `new`, `test`, `test --list`, `test --json`, `check`, `lint`,
   `lint --json`, `lint --dead`, `run`, `run --dev`, `build`, a failing test reported as `failed=1`,
   `pkg add --dry-run --offline`, `pkg why`, `toolchain list`, `bench` (empty project and a real
@@ -155,9 +156,14 @@ Tested on Windows 11 x86-64 with Blood `0.0.25` and Hermes `v1.1.2`, and on Linu
   slash command (`help`, `status`, `test`, `test -k greets`, `check`, `guide`, `new`, bad verb), and
   the retry limit (limit reached / blocked without running, reset after a pass, manual reset via
   `reset_attempts` and `/blood reset`, setup errors not counted, per-selection counters); plus unit
-  tests for every argv shape (all new flags), the `update --check` exit-code states, the
-  mirror-offline hint, and the JSON report parsers (`test`, `lint`, `bench`, `profile`, `cache`).
-- `hermes plugins doctor <dir> --ci` — `registrations: 14 tool(s), 0 hook(s)`; the `/blood` slash
+  tests for every argv shape (all new flags, `pkg search`, `load`), the `update --check`
+  exit-code states, the mirror-offline hint, the JSON report parsers (`test`, `lint`, `bench`,
+  `profile`, `cache`), the `/blood` timeout rule (1200 / 1800 clamp / 300), `BLOOD_CC` in
+  `blood_status` and the stale retry-counter prune.
+- CI: `.github/workflows/tests.yml` runs the suite on every push to `main` and every pull request
+  (clang+lld, Blood from install.sh, `pydantic`, a shallow `hermes-agent` checkout for
+  `hermes_sdk`; a step asserts the SDK imports so a silent SKIP cannot pass as green).
+- `hermes plugins doctor <dir> --ci` — `registrations: 15 tool(s), 0 hook(s)`; the `/blood` slash
   command is declared on the same `Plugin` object (`SlashCommand` extension, asserted by the tests).
 - `hermes plugins validate <dir> --require-sdk` — passed (SDK declarations match, security scan
   safe, declared tools match, no core overrides).
