@@ -651,7 +651,8 @@ def test_slash_command():
                 assert needle in help_text, needle
             assert host.run_command("blood", "help") == help_text
             st = host.run_command("blood", "status")
-            assert "version:" in st and "blood 0.0.25" in st, st
+            installed = blood.run_blood(blood.find_blood(), ["--version"], None, 60)
+            assert "version:" in st and installed["stdout"].strip() in st, st
             assert "clang:" in st and "windows_sdk:" in st, st
 
             assert host.call_tool("blood_new", {"path": str(proj)})["ok"] is True

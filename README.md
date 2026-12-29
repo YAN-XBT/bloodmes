@@ -141,7 +141,8 @@ hermes config set plugins.entries.bloodmes.settings.blood_path "C:/Users/me/AppD
 
 ## Verified
 
-Tested on Windows 11 x86-64 with Blood `0.0.25` and Hermes `v1.1.2`:
+Tested on Windows 11 x86-64 with Blood `0.0.25` and Hermes `v1.1.2`, and on Linux x86-64
+(Ubuntu 24.04, clang 18.1.3) with Blood `0.0.26` and Hermes `v1.1.2`:
 
 - `python tests/test_blood.py` (with Hermes Agent's Python, or `PYTHONPATH` pointing at the
   Hermes checkout) — **19/19**. Uses the SDK's `TestHost` + `FakeServices` and the real `blood`
