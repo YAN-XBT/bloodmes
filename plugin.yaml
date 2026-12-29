@@ -30,6 +30,7 @@ provides_tools:
   - blood_cache
   - blood_check
   - blood_inspect
+  - blood_load
   - blood_new
   - blood_pkg
   - blood_profile

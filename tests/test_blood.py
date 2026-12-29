@@ -16,6 +16,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 _PKG_DIR = Path(__file__).resolve().parents[1]
@@ -128,7 +129,7 @@ def test_manifest_matches_declarations():
     names = [tool.name for tool in blood.plugin.tools]
     declared = _manifest_tools()
     assert set(names) == set(declared), f"manifest {declared} vs plugin {names}"
-    assert len(names) == len(declared) == 14
+    assert len(names) == len(declared) == 15
     for tool in blood.plugin.tools:
         assert tool.toolset == "blood", f"{tool.name} has toolset {tool.toolset!r}"
         assert tool.emoji == "🩸"
@@ -866,6 +867,71 @@ def test_retry_setup_errors_not_counted():
         blood.find_blood = real_find
         blood.run_blood = real_run
         shutil.rmtree(proj.parent, ignore_errors=True)
+
+
+def test_pkg_search_and_load_argv():
+    """`blood pkg search` needs no project and splits the query into words; `blood load` gets `.`."""
+    if blood.find_blood() is None:
+        print("  (skip) no local blood install")
+        return
+    base = _pkg_dir("blood_plugin_load_")
+    real = blood.run_blood
+    calls: list[list[str]] = []
+
+    def fake(binary, args, cwd, timeout):
+        calls.append(list(args))
+        return {"ok": True, "exit_code": 0, "stdout": "", "stderr": "", "timeout": False}
+
+    blood.run_blood = fake
+    try:
+        with _host() as host:
+            _call(host, "blood_pkg", {"action": "search", "name": "csv yaml"})
+            _call(host, "blood_pkg", {"action": "search"})
+            _call(host, "blood_load", {"project": str(base)})
+            _call(host, "blood_load", {"project": str(base), "stage_only": True})
+    finally:
+        blood.run_blood = real
+        shutil.rmtree(base.parent, ignore_errors=True)
+    assert calls[0] == ["pkg", "search", "csv", "yaml"], calls[0]
+    assert calls[1] == ["pkg", "search"], calls[1]
+    assert calls[2] == ["load", "."], calls[2]
+    assert calls[3] == ["load", "--stage-only", "."], calls[3]
+
+
+def test_prune_attempts_drops_only_dead_and_old_counters():
+    """A counter for a deleted project goes once it is old; a fresh one and live paths stay."""
+    gone = str(Path(tempfile.mkdtemp(prefix="blood_plugin_gone_")) / "deleted")
+    alive = tempfile.mkdtemp(prefix="blood_plugin_alive_")
+    old = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - 90 * 86400))
+    fresh = time.strftime("%Y-%m-%dT%H:%M:%S")
+    data = {
+        "dead-old": {"project": gone, "updated": old, "attempts": 3},
+        "dead-fresh": {"project": gone, "updated": fresh, "attempts": 2},
+        "alive-old": {"project": alive, "updated": old, "attempts": 1},
+    }
+    try:
+        kept = blood._prune_attempts(data)
+    finally:
+        shutil.rmtree(alive, ignore_errors=True)
+    assert set(kept) == {"dead-fresh", "alive-old"}, kept
+
+
+def test_status_honours_blood_cc():
+    """blood_status reports the Clang BLOOD_CC points at, not only whatever PATH holds."""
+    if blood.find_blood() is None:
+        print("  (skip) no local blood install")
+        return
+    prev = os.environ.get("BLOOD_CC")
+    os.environ["BLOOD_CC"] = blood.find_blood()  # any existing file stands in for a compiler
+    try:
+        with _host() as host:
+            r = _call(host, "blood_status", {})
+    finally:
+        if prev is None:
+            os.environ.pop("BLOOD_CC", None)
+        else:
+            os.environ["BLOOD_CC"] = prev
+    assert r["clang"] == blood.find_blood(), r
 
 
 def _main() -> int:

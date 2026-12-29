@@ -4,7 +4,7 @@
 
 A [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin that drives the
 [Blood](https://github.com/anomalyco/blood) language compiler (`blood-lang.org`) from chat —
-fourteen typed tools declared with the Hermes Python SDK (`hermes_sdk`), a `/blood` slash
+fifteen typed tools declared with the Hermes Python SDK (`hermes_sdk`), a `/blood` slash
 command, argv-only execution, no network calls of the plugin's own.
 
 ```bash
@@ -23,8 +23,9 @@ hermes plugins enable bloodmes
 | `blood_build` | `blood build [ENTRY] [-o OUT] [--emit exe\|dylib\|cdylib\|staticlib\|ir] [--dev\|--release] [--opt 0-3\|s\|z] [--lto off\|thin\|full] [--asan/--tsan/--ubsan] [--symbols] [--emit-header PATH] [--pgo off\|generate[=DIR]\|use=PATH] [--rt-prefix NAME] [--target …]` |
 | `blood_run` | `blood run [ENTRY] [--dev\|--release] [--symbols] [--target …] [-- ARGS…]` |
 | `blood_inspect` | `blood show`, `blood map`, `blood guide` — signatures, docs, code maps, offline guides; `json` returns a trimmed `report` (map rows / show text / guide text) |
+| `blood_load` | `blood load [--stage-only]` — bind the package or workspace checkout to the compiler store |
 | `blood_profile` | `blood profile` — runtime/compiler diagnosis of an entry: `release`, `sample`, `lines`, `callers`, `alloc`, `limit`, `runs`, `warmup`, `save`, `compare`, `against`, `fn`, `threads`, `prove`, `heap_live`, `no_checksum`, `allow_exit`, `bytes`, `target`, `args`, `json` |
-| `blood_pkg` | `blood pkg add\|remove\|update\|lock\|fetch\|why\|info` — dependencies (`--test`, `--caps`, `--allow-ffi`, `--dry-run`, `--offline`, Git `--tag/--branch/--rev`) |
+| `blood_pkg` | `blood pkg add\|remove\|update\|lock\|fetch\|why\|info\|search` — dependencies (`--test`, `--caps`, `--allow-ffi`, `--dry-run`, `--offline`, Git `--tag/--branch/--rev`); `search` reads the built-in catalog offline and needs no project |
 | `blood_bench` | `blood bench` — run the project's `bench_*` functions (`-k`, `--samples`, `--min-ms`, `--save`, `--compare`, `json`) |
 | `blood_rewrite` | `blood rewrite` — `action: list` shows built-in passes, `preview` (default) shows the diff of a version upgrade (`to_version`, `from_version`), one pass (`pass_name`) or a `rules` script, and `apply` writes it (`--apply`, `--allow-dirty`, `--in DIR`). Preview edits nothing. Linux/macOS only (blood refuses it on Windows) |
 | `blood_cache` | `blood cache prune` — report or delete compiler cache entries (`dry_run`, `max_gb`, `json` → entries, freed / remaining bytes, cap) |
@@ -199,7 +200,7 @@ when no `blood` is found; without `hermes_sdk` the suite prints SKIP and exits 0
 ```
 plugin.yaml        manifest (tools, settings)
 docs/banner.jpg    1200x600 catalog banner
-__init__.py        hermes_sdk.Plugin with fourteen @plugin.tool declarations + plugin.skill("blood", ...)
+__init__.py        hermes_sdk.Plugin with fifteen @plugin.tool declarations + plugin.skill("blood", ...)
 skills/blood/      bundled official Blood skill (MIT, from anomalyco/blood)
 tests/test_blood.py
 ```

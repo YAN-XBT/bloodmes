@@ -9,7 +9,8 @@ Fourteen tools over the local `blood` executable, declared with the Hermes Pytho
   blood_build         `blood build` an entry (emit kinds, opt/lto/sanitizer/pgo, headers)
   blood_run           `blood run` an entry with arguments
   blood_inspect       `blood show`, `blood map` and `blood guide` (text or JSON report)
-  blood_pkg           `blood pkg add|remove|update|lock|fetch|why|info` (dependencies)
+  blood_load          `blood load [--stage-only]` — bind a checkout to the compiler store
+  blood_pkg           `blood pkg add|remove|update|lock|fetch|why|info|search` (dependencies)
   blood_bench         `blood bench` — run the project's `bench_*` functions (table or JSON)
   blood_profile       `blood profile` — runtime/compiler diagnosis of an entry (runs, findings)
   blood_rewrite       `blood rewrite` — list passes, preview or apply version-upgrade rewrites
@@ -110,6 +111,14 @@ def _candidate_paths() -> list[Path]:
         out.append(Path.home() / ".blood" / "bin" / "blood")
         out.append(Path.home() / ".local" / "blood" / "blood")
     return out
+
+
+def _clang_path() -> str | None:
+    """Clang the way Blood finds it: `BLOOD_CC` first, then PATH and the usual install dirs."""
+    override = (os.environ.get("BLOOD_CC") or "").strip()
+    if override and (Path(override).is_file() or shutil.which(override)):
+        return override
+    return _which_tool("clang")
 
 
 def _which_tool(name: str) -> str | None:
@@ -504,10 +513,39 @@ def load_attempts(ctx: Any) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+STALE_ATTEMPT_DAYS = 30
+
+
+def _prune_attempts(data: dict[str, Any]) -> dict[str, Any]:
+    """Drop counters whose project directory is gone and whose last failure is old.
+
+    A dead project path can never match a selection key again, so this is hygiene rather than
+    correctness; the age guard keeps a temporarily unmounted drive from silently resetting a
+    refusal counter.
+    """
+    cutoff = time.time() - STALE_ATTEMPT_DAYS * 86400
+    kept: dict[str, Any] = {}
+    for key, record in data.items():
+        if not isinstance(record, dict):
+            continue
+        project = str(record.get("project") or "")
+        updated = str(record.get("updated") or "")
+        if project and updated and not Path(project).is_dir():
+            try:
+                stamp = time.mktime(time.strptime(updated, "%Y-%m-%dT%H:%M:%S"))
+            except ValueError:
+                stamp = 0.0
+            if stamp and stamp < cutoff:
+                continue
+        kept[key] = record
+    return kept
+
+
 def save_attempts(ctx: Any, data: dict[str, Any]) -> None:
     path = _attempts_path(ctx)
     if path is None:
         return
+    data = _prune_attempts(data)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(path.name + ".tmp")
@@ -515,6 +553,9 @@ def save_attempts(ctx: Any, data: dict[str, Any]) -> None:
         os.replace(tmp, path)
     except OSError:
         pass
+    # ponytail: the read-modify-write around this call is unlocked, so two concurrent blood_test
+    # calls for the same selection can lose one increment. Add an O_EXCL lock file if that ever
+    # shows up — the counter is a refusal rail, not state anything else reads.
 
 
 def _test_selection(cwd: Path, args: dict[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -812,8 +853,8 @@ class BloodInspectInputs(ToolParams):
 
 class BloodPkgInputs(ToolParams):
     project: Optional[str] = Field(default=None, description="Directory holding package.blood (or workspace.blood). Defaults to the nearest project at/above the working directory.")
-    action: Literal["add", "remove", "update", "lock", "fetch", "why", "info"] = Field(
-        description="add: add a dependency; remove: drop one; update: re-resolve (optional NAME); lock: write package.lock; fetch: download without editing; why: show why it is there; info: show what the lock says."
+    action: Literal["add", "remove", "update", "lock", "fetch", "why", "info", "search"] = Field(
+        description="add: add a dependency; remove: drop one; update: re-resolve (optional NAME); lock: write package.lock; fetch: download without editing; why: show why it is there; info: show what the lock says; search: search the built-in catalog offline (name holds the query words; omit them to list all)."
     )
     name: str = Field(
         default="",
@@ -902,6 +943,12 @@ class BloodUpdateCheckInputs(ToolParams):
     timeout_seconds: Optional[int] = Field(default=None, description="Override the plugin timeout (seconds).")
 
 
+class BloodLoadInputs(ToolParams):
+    project: Optional[str] = Field(default=None, description="Package or workspace root holding package.blood / workspace.blood. Defaults to the nearest project at/above the working directory.")
+    stage_only: bool = Field(default=False, description="Only stage the checkout without running the checks (--stage-only).")
+    timeout_seconds: Optional[int] = Field(default=None, description="Override the plugin timeout (seconds).")
+
+
 class BloodToolchainInputs(ToolParams):
     project: Optional[str] = Field(default=None, description="use: directory holding package.blood / workspace.blood whose `toolchain:` pin is written. Defaults to the nearest project at/above the working directory.")
     action: Literal["list", "use", "install", "default"] = Field(
@@ -928,7 +975,7 @@ def blood_status(ctx: ToolCall) -> dict[str, Any]:
         "ok": raw.get("ok", False),
         "blood": blood,
         "version": (raw.get("stdout") or raw.get("stderr") or "").strip(),
-        "clang": _which_tool("clang"),
+        "clang": _clang_path(),
         "lld_link": _which_tool("lld-link"),
         "windows_sdk": _windows_sdk_version(),
         "msvc_crt": _msvc_crt_lib(),
@@ -964,6 +1011,39 @@ def blood_new(ctx: ToolCall, inputs: BloodNewInputs) -> dict[str, Any]:
         "files": files,
         "stdout": out,
     }
+
+
+@plugin.tool(toolset=TOOLSET, emoji="🩸", summary="Load a Blood checkout into the store")
+def blood_load(ctx: ToolCall, inputs: BloodLoadInputs) -> dict[str, Any]:
+    """Run `blood load [--stage-only] .` in a package or workspace root: bind the checkout to the
+    compiler store so `blood check`/`test` work on it. Use the workspace root, not a member
+    directory. `stage_only` skips the checks and only stages the checkout."""
+    blood, error = _blood_for(ctx)
+    if error:
+        return error
+    args = inputs.model_dump()
+    cwd, error = _resolve_cwd(args)
+    if error:
+        return error
+    argv = ["load"]
+    if args.get("stage_only"):
+        argv.append("--stage-only")
+    argv.append(".")
+    raw = run_blood(blood, argv, cwd, _timeout(args, ctx))
+    if not raw.get("ok", False):
+        return _failure(raw)
+    out, out_clipped = _clip(raw.get("stdout", ""))
+    err, err_clipped = _clip(raw.get("stderr", ""))
+    payload: dict[str, Any] = {
+        "ok": raw["exit_code"] == 0,
+        "exit_code": raw["exit_code"],
+        "project": str(cwd),
+        "stdout": out,
+        "stderr": err,
+    }
+    if out_clipped or err_clipped:
+        payload["truncated"] = True
+    return payload
 
 
 @plugin.tool(toolset=TOOLSET, emoji="🩸", summary="Run blood test")
@@ -1419,12 +1499,17 @@ def blood_pkg(ctx: ToolCall, inputs: BloodPkgInputs) -> dict[str, Any]:
     name = str(args.get("name") or "").strip()
     if action in ("add", "remove", "why", "info") and not name:
         return _err("missing_argument", f"blood pkg {action} needs a package name in `name`")
-    cwd, error = _resolve_cwd(args)
+    # `blood pkg search [QUERY...]` reads the built-in catalog: no workspace needed, and each
+    # query word is its own argument (`blood pkg search csv yaml`).
+    cwd, error = _resolve_cwd(args, require_project=action != "search")
     if error:
         return error
-    argv = ["pkg", action]
-    if name:
-        argv.append(name)
+    if action == "search":
+        argv = ["pkg", "search", *name.split()]
+    else:
+        argv = ["pkg", action]
+        if name:
+            argv.append(name)
     if args.get("test"):
         argv.append("--test")
     if str(args.get("dep_name") or "").strip():
@@ -1800,7 +1885,7 @@ def _status_text(blood: str) -> str:
     return "\n".join([
         f"blood: {blood}",
         f"version: {version}",
-        f"clang: {_which_tool('clang') or 'not found'}",
+        f"clang: {_clang_path() or 'not found'}",
         f"lld-link: {_which_tool('lld-link') or 'not found'}",
         f"windows_sdk: {_windows_sdk_version() or 'not found'}",
         f"msvc_crt: {_msvc_crt_lib() or 'not found'}",
